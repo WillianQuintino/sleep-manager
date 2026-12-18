@@ -190,6 +190,9 @@ const PAGE_T = `<!doctype html><html lang="pt-br"><head><meta charset="utf-8"><m
 <style>
 body{font-family:system-ui,sans-serif;background:#0f1115;color:#e6e6e6;margin:0;padding:24px}
 h1{margin:0 0 4px}small{color:#8a8f98}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.bar{display:flex;align-items:center;gap:10px}
+#msg{font-size:13px;color:#8a8f98}
 table{width:100%;border-collapse:collapse;margin-top:18px}
 th,td{padding:10px 8px;border-bottom:1px solid #23262d;text-align:left;vertical-align:middle}
 th{color:#8a8f98;font-weight:500;font-size:13px}
@@ -197,19 +200,52 @@ th{color:#8a8f98;font-weight:500;font-size:13px}
 .running{background:#3fb950}.exited,.created{background:#6e7681}.other{background:#d29922}
 button,select,input{background:#1b1f27;color:#e6e6e6;border:1px solid #30363d;border-radius:6px;padding:6px 10px}
 button{cursor:pointer}button:hover{background:#262c36}
+button.primary{background:#238636;border-color:#2ea043;font-weight:600}
+button.primary:hover{background:#2ea043}
+button:disabled{opacity:.6;cursor:default}
 input[type=number]{width:70px}
 a{color:#58a6ff}
 </style></head><body>
-<h1>Sleep Manager</h1><small>Desliga o app quando ocioso e mostra "aguarde" ao acessar. Atualiza sozinho.</small>
+<div class="top"><div><h1>Sleep Manager</h1><small>Desliga o app quando ocioso e mostra "aguarde" ao acessar. Atualiza sozinho.</small></div><div class="bar"><span id="msg"></span><button id="cancelBtn" onclick="cancelEdit()" style="display:none">Descartar</button><button class="primary" id="saveAllBtn" onclick="saveAll()">Salvar todos</button></div></div>
 <table><thead><tr><th>App</th><th>URL</th><th>Estado</th><th>Dormir se ocioso</th><th>Minutos</th><th>Tela</th><th>A&ccedil;&otilde;es</th></tr></thead><tbody id="rows"></tbody></table>
 <script>
 var THEMES=__THEMES__;
 var editing=false;
+var msgTimer=null;
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function api(path,body){return fetch(path,{method:body?'POST':'GET',headers:{'content-type':'application/json'},body:body?JSON.stringify(body):undefined}).then(function(r){return r.json()})}
-function save(key){
-  var tr=document.getElementById('r-'+key);
-  api('/api/apps/'+encodeURIComponent(key),{enabled:tr.querySelector('.en').checked,minutes:Number(tr.querySelector('.mi').value)||10,theme:tr.querySelector('.th').value}).then(function(){editing=false;load()});
+function markDirty(){
+  editing=true;
+  document.getElementById('cancelBtn').style.display='';
+  var m=document.getElementById('msg');
+  m.style.color='#d29922';
+  m.textContent='Altera\u00e7\u00f5es n\u00e3o salvas';
+}
+function cancelEdit(){
+  editing=false;
+  document.getElementById('cancelBtn').style.display='none';
+  document.getElementById('msg').textContent='';
+  load();
+}
+function saveAll(){
+  var btn=document.getElementById('saveAllBtn');
+  var apps={};
+  document.querySelectorAll('#rows tr[data-key]').forEach(function(tr){
+    var key=tr.getAttribute('data-key');
+    apps[key]={enabled:tr.querySelector('.en').checked,minutes:Number(tr.querySelector('.mi').value)||10,theme:tr.querySelector('.th').value};
+  });
+  btn.disabled=true;
+  api('/api/apps',{apps:apps}).then(function(){
+    btn.disabled=false;
+    editing=false;
+    document.getElementById('cancelBtn').style.display='none';
+    var m=document.getElementById('msg');
+    m.style.color='#3fb950';
+    m.textContent='Salvo!';
+    if(msgTimer)clearTimeout(msgTimer);
+    msgTimer=setTimeout(function(){if(m.textContent==='Salvo!')m.textContent='';},2500);
+    load();
+  },function(){btn.disabled=false;});
 }
 function act(key,a){api('/api/apps/'+encodeURIComponent(key)+'/'+a,{}).then(function(){setTimeout(load,1500)})}
 function load(){
@@ -221,11 +257,11 @@ function load(){
       var label=a.state==='running'?'rodando':(a.state==='exited'?'dormindo/parado':a.state);
       var opts=THEMES.map(function(t){return '<option'+(t===a.theme?' selected':'')+'>'+t+'</option>'}).join('');
       var links=a.hosts.map(function(x){return '<a href="https://'+esc(x)+'" target="_blank">'+esc(x)+'</a>'}).join('<br>');
-      h+='<tr id="r-'+esc(a.key)+'"><td><b>'+esc(a.name)+'</b></td><td>'+links+'</td><td><span class="dot '+cls+'"></span>'+esc(label)+'</td>'
-       +'<td><input type="checkbox" class="en"'+(a.enabled?' checked':'')+' onchange="editing=true"></td>'
-       +'<td><input type="number" class="mi" min="1" value="'+a.minutes+'" oninput="editing=true"></td>'
-       +'<td><select class="th" onchange="editing=true">'+opts+'</select></td>'
-       +'<td><button onclick="save(\\''+esc(a.key)+'\\')">Salvar</button> <button onclick="act(\\''+esc(a.key)+'\\',\\'wake\\')">Ligar</button> <button onclick="act(\\''+esc(a.key)+'\\',\\'sleep\\')">Dormir</button></td></tr>';
+      h+='<tr id="r-'+esc(a.key)+'" data-key="'+esc(a.key)+'"><td><b>'+esc(a.name)+'</b></td><td>'+links+'</td><td><span class="dot '+cls+'"></span>'+esc(label)+'</td>'
+       +'<td><input type="checkbox" class="en"'+(a.enabled?' checked':'')+' onchange="markDirty()"></td>'
+       +'<td><input type="number" class="mi" min="1" value="'+a.minutes+'" oninput="markDirty()"></td>'
+       +'<td><select class="th" onchange="markDirty()">'+opts+'</select></td>'
+       +'<td><button onclick="act(\\''+esc(a.key)+'\\',\\'wake\\')">Ligar</button> <button onclick="act(\\''+esc(a.key)+'\\',\\'sleep\\')">Dormir</button></td></tr>';
     });
     document.getElementById('rows').innerHTML=h||'<tr><td colspan=7>Nenhum app com dom&iacute;nio encontrado.</td></tr>';
   });
@@ -237,7 +273,7 @@ const PAGE = PAGE_T.replace('__THEMES__', JSON.stringify(THEMES));
 function readJson(req) {
   return new Promise((resolve) => {
     let b = '';
-    req.on('data', (c) => { b += c; if (b.length > 10000) req.destroy(); });
+    req.on('data', (c) => { b += c; if (b.length > 100000) req.destroy(); });
     req.on('end', () => { try { resolve(JSON.parse(b || '{}')); } catch { resolve({}); } });
   });
 }
@@ -277,6 +313,39 @@ http.createServer(async (req, res) => {
   try {
     if (req.method === 'GET' && url === '/') { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(PAGE); }
     if (req.method === 'GET' && url === '/api/apps') return send(res, 200, list());
+    if (req.method === 'POST' && url === '/api/apps') {
+      const body = await readJson(req);
+      let anyDisabled = false;
+      const toArm = [];
+      for (const [key, item] of Object.entries(body.apps || {})) {
+        if (!found[key] || !item || typeof item !== 'object') continue;
+        const prev = state.apps[key] || {};
+        const wasEnabled = !!prev.enabled;
+        const enabled = !!item.enabled;
+        const minutes = Math.min(1440, Math.max(1, Number(item.minutes) || 10));
+        const theme = THEMES.includes(item.theme) ? item.theme : 'hacker-terminal';
+        if (wasEnabled && !enabled) anyDisabled = true;
+        if (enabled && found[key].state === 'running' && (!wasEnabled || prev.minutes !== minutes)) {
+          toArm.push([found[key].name, minutes]);
+        }
+        state.apps[key] = { enabled, minutes, theme };
+      }
+      save();
+      await sync();
+      if (anyDisabled && sablierSvcId) {
+        await docker('POST', '/containers/' + sablierSvcId + '/restart');
+        setTimeout(() => {
+          for (const [k, cfg] of Object.entries(state.apps)) {
+            if (cfg.enabled && found[k] && found[k].state === 'running') {
+              armSablier(found[k].name, cfg.minutes || 10);
+            }
+          }
+        }, 1500);
+      } else {
+        for (const [cName, mins] of toArm) armSablier(cName, mins);
+      }
+      return send(res, 200, { ok: true });
+    }
     if (req.method === 'GET' && url === '/api/debug') return send(res, 200, { found, state, selfHost, sablierSvcId, config: build() });
     const m = url.match(/^\/api\/apps\/([^/]+)(?:\/(wake|sleep))?$/);
     if (req.method === 'POST' && m) {
