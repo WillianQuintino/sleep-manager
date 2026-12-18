@@ -7,7 +7,9 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     networks:
-      - coolify
+      coolify:
+        aliases:
+          - sablier-svc
     labels:
       - sleep.manager.ignore=true
   panel:
@@ -19,12 +21,15 @@ services:
       - PANEL_PASS=${PANEL_PASS}
       - SABLIER_URL=http://sablier-svc:10000
       - PORT=8080
+      - PROXY_PORT=10001
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - /data/coolify/proxy/dynamic:/traefik-dynamic
       - panel-data:/data
     networks:
-      - coolify
+      coolify:
+        aliases:
+          - sablier-panel
     labels:
       - sleep.manager.ignore=true
       - traefik.enable=true
