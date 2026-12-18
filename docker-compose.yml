@@ -7,10 +7,8 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
   panel:
-    image: node:22-alpine
+    build: .
     container_name: sablier-panel
-    working_dir: /app
-    command: node /app/server.mjs
     restart: unless-stopped
     environment:
       - SERVICE_FQDN_PANEL_8080
@@ -22,6 +20,5 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - /data/coolify/proxy/dynamic:/traefik-dynamic
       - panel-data:/data
-      - ./server.mjs:/app/server.mjs:ro
 volumes:
   panel-data:
