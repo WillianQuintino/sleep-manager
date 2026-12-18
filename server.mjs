@@ -62,6 +62,8 @@ async function discover() {
   found = out;
 }
 
+const LISTKEYS = ['users', 'usersfile', 'excludedcontenttypes', 'includedcontenttypes', 'prefixes'];
+const KEYCASE = { excludedcontenttypes: 'excludedContentTypes', includedcontenttypes: 'includedContentTypes', usersfile: 'usersFile', minresponsebodybytes: 'minResponseBodyBytes' };
 const MWTYPE = { basicauth: 'basicAuth', redirectscheme: 'redirectScheme', redirectregex: 'redirectRegex', stripprefix: 'stripPrefix', addprefix: 'addPrefix', compress: 'compress', headers: 'headers' };
 function convertMw(flat) {
   const o = {};
@@ -72,11 +74,11 @@ function convertMw(flat) {
     if (v === 'true') v = true; else if (v === 'false') v = false;
     else if (typeof v === 'string') v = v.split(DD).join(DOLLAR);
     const last = parts[parts.length - 1];
-    if (parts.length > 1 && (last === 'users' || last === 'usersfile') && typeof v === 'string') v = v.split(',');
+    if (parts.length > 1 && LISTKEYS.includes(last) && typeof v === 'string') v = v.split(',');
     if (parts.length === 1 && v === true) v = {};
     let t = o;
     for (let i = 0; i < parts.length - 1; i++) t = t[parts[i]] = t[parts[i]] || {};
-    t[last] = v;
+    t[KEYCASE[last] || last] = v;
   }
   return o;
 }
