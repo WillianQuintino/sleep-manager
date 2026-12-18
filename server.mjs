@@ -20,19 +20,21 @@ let state = { apps: {} };
 try { state = JSON.parse(fs.readFileSync(STATE, 'utf8')); } catch {}
 const save = () => { try { fs.mkdirSync('/data', { recursive: true }); fs.writeFileSync(STATE, JSON.stringify(state, null, 1)); } catch (e) { console.error('save', e.message); } };
 
-function docker(method, path) {
+function docker(method, path, payload) {
   return new Promise((resolve, reject) => {
-    const r = http.request({ socketPath: SOCK, path, method }, (x) => {
+    const data = payload === undefined ? null : JSON.stringify(payload);
+    const r = http.request({ socketPath: SOCK, path, method, headers: data ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data) } : {} }, (x) => {
       let b = '';
       x.on('data', (c) => (b += c));
       x.on('end', () => { let j = null; try { j = JSON.parse(b); } catch {} resolve({ status: x.statusCode, body: j, raw: b }); });
     });
     r.on('error', reject);
-    r.end();
+    r.end(data || undefined);
   });
 }
 
 let found = {};
+let proxyId = null;
 let sablierSvcId = null;
 let selfHost = 'sablier-panel';
 
@@ -43,6 +45,7 @@ async function discover() {
     const L = c.Labels || {};
     const name = c.Names[0].replace(/^\//, '');
     if (name === 'sablier-svc' || name.startsWith('sablier-svc-')) sablierSvcId = c.Id;
+    if (name === 'coolify-proxy' || L['coolify.proxy']) proxyId = c.Id;
     if (L['traefik.http.routers.sleep-manager.rule'] || name === 'sablier-panel') selfHost = name;
     if (L['coolify.proxy'] || L['sleep.manager.ignore'] || /^(sablier|coolify)/.test(name)) continue;
     const routers = {}, services = {}, mws = {};
@@ -155,10 +158,39 @@ function armSablier(containerName, minutes) {
 }
 
 let bootArmed = false;
+// Keep the Traefik proxy attached to every managed app's network. A user-defined network with no running
+// container can be removed by Docker (prune), after which the stopped app can never start again
+// ("network ... not found"). With the proxy attached the network always has a running endpoint.
+const netWarned = new Set();
+async function ensureNetworks() {
+  if (!proxyId) return;
+  for (const [k, cfg] of Object.entries(state.apps)) {
+    const a = found[k];
+    if (!cfg.enabled || !a) continue;
+    try {
+      const ins = await docker('GET', '/containers/' + a.id + '/json');
+      const nets = Object.keys((ins.body && ins.body.NetworkSettings && ins.body.NetworkSettings.Networks) || {}).filter((n) => n !== 'bridge' && n !== 'host' && n !== 'none');
+      for (const n of nets) {
+        const nr = await docker('GET', '/networks/' + encodeURIComponent(n));
+        if (nr.status === 404) {
+          if (!netWarned.has(a.name + n)) { netWarned.add(a.name + n); console.error('network missing for ' + a.name + ': ' + n + ' (redeploy the app in Coolify to recreate it)'); }
+          continue;
+        }
+        const attached = nr.body && nr.body.Containers && nr.body.Containers[proxyId];
+        if (!attached) {
+          const cr = await docker('POST', '/networks/' + encodeURIComponent(n) + '/connect', { Container: proxyId });
+          console.log('proxy attached to network ' + n + ' (' + a.name + '): ' + cr.status);
+        }
+      }
+    } catch (e) { console.error('ensureNetworks ' + k, e.message); }
+  }
+}
+
 async function sync() {
   try {
     await discover();
     writeConfig();
+    await ensureNetworks();
     if (!bootArmed) {
       bootArmed = true;
       for (const [k, cfg] of Object.entries(state.apps)) {
