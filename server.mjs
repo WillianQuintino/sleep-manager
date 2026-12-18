@@ -112,7 +112,7 @@ function build() {
             refreshFrequency: '3s',
           },
           blocking: {
-            timeout: '1m',
+            timeout: '3m',
           },
         },
       },
@@ -432,7 +432,7 @@ http.createServer(async (req, res) => {
         const html = buf.toString('utf8').replace(/ready \(1\/1\)/g, 'starting (0/1)');
         buf = Buffer.from(html, 'utf8');
       } else if (isBlocking) {
-        const deadline = Date.now() + 45000;
+        const deadline = Date.now() + 120000;
         let ready = await allNamesListening(names);
         while (!ready && Date.now() < deadline && !aborted && !req.destroyed) {
           await new Promise((r) => setTimeout(r, 250));
