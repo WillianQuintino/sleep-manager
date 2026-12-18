@@ -1,0 +1,27 @@
+services:
+  sablier-svc:
+    image: sablierapp/sablier:1.9.0
+    container_name: sablier-svc
+    command: start --provider.name=docker
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+  panel:
+    image: node:22-alpine
+    container_name: sablier-panel
+    working_dir: /app
+    command: node /app/server.mjs
+    restart: unless-stopped
+    environment:
+      - SERVICE_FQDN_PANEL_8080
+      - PANEL_USER=${PANEL_USER:-admin}
+      - PANEL_PASS=${PANEL_PASS}
+      - SABLIER_URL=http://sablier-svc:10000
+      - PORT=8080
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /data/coolify/proxy/dynamic:/traefik-dynamic
+      - panel-data:/data
+      - ./server.mjs:/app/server.mjs:ro
+volumes:
+  panel-data:
