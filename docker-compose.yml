@@ -6,12 +6,13 @@ services:
     restart: unless-stopped
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
+    networks:
+      - coolify
   panel:
     build: .
     container_name: sablier-panel
     restart: unless-stopped
     environment:
-      - SERVICE_FQDN_PANEL_8080
       - PANEL_USER=${PANEL_USER:-admin}
       - PANEL_PASS=${PANEL_PASS}
       - SABLIER_URL=http://sablier-svc:10000
@@ -20,5 +21,16 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - /data/coolify/proxy/dynamic:/traefik-dynamic
       - panel-data:/data
+    networks:
+      - coolify
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=coolify
+      - traefik.http.routers.sleep-manager.rule=Host(`sleep.custodioquintino.com.br`)
+      - traefik.http.routers.sleep-manager.entrypoints=http
+      - traefik.http.services.sleep-manager.loadbalancer.server.port=8080
+networks:
+  coolify:
+    external: true
 volumes:
   panel-data:
