@@ -8,6 +8,8 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
     networks:
       - coolify
+    labels:
+      - sleep.manager.ignore=true
   panel:
     build: .
     container_name: sablier-panel
@@ -24,6 +26,7 @@ services:
     networks:
       - coolify
     labels:
+      - sleep.manager.ignore=true
       - traefik.enable=true
       - traefik.docker.network=coolify
       - traefik.http.routers.sleep-manager.rule=Host(`sleep.custodioquintino.com.br`)

@@ -37,7 +37,7 @@ async function discover() {
   for (const c of body || []) {
     const L = c.Labels || {};
     const name = c.Names[0].replace(/^\//, '');
-    if (L['coolify.proxy'] || /^(sablier|coolify)/.test(name)) continue;
+    if (L['coolify.proxy'] || L['sleep.manager.ignore'] || /^(sablier|coolify)/.test(name)) continue;
     const routers = {}, services = {}, mws = {};
     for (const [k, v] of Object.entries(L)) {
       let m;
@@ -47,7 +47,7 @@ async function discover() {
     }
     const rs = Object.keys(routers).filter((r) => routers[r].rule && /Host\(/.test(routers[r].rule));
     if (!rs.length) continue;
-    const key = name.replace(/-\d{9,}$/, '');
+    const key = name.replace(/-(\d{9,}|\d{8}T\d{6})$/, '');
     if (out[key] && out[key].created > c.Created) continue;
     const hosts = new Set();
     for (const r of rs) for (const m of routers[r].rule.matchAll(/Host\(`([^`]+)`\)/g)) hosts.add(m[1]);
